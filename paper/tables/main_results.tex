@@ -1,0 +1,47 @@
+\begin{table*}[t]
+\centering
+\small
+\caption{Main results on the 48-stream test split of each benchmark (mean $\pm$ 95\% CI over 5 seeds). Saved = \% of tokens not read before commitment; ms = mean time-to-commit at measured A10G streaming decode cost. Conf-Exit and Reflex are the sweep points closest to 50\% saving.}
+\label{tab:main}
+\begin{tabular}{llllrrrr}
+\toprule
+Model & Benchmark & Method & Acc. (\%) & Regret (\%) & Saved (\%) & ms & Brier \\
+\midrule
+\multirow{4}{*}{Qwen2.5-3B} & \multirow{4}{*}{Robot Hazard} & Oracle (end) & 78.3$\pm$6.0 & 3.8$\pm$1.2 & 0.0 & 9719 & 0.313 \\
+ &  & Fixed-50\% & 81.7$\pm$1.2 & 3.7$\pm$1.2 & 50.0 & 4860 & 0.251 \\
+ &  & Conf-Exit $\gamma$=0.98 & 94.6$\pm$1.4 & 0.0$\pm$0.0 & 51.1 & 4755 & 0.106 \\
+ &  & \textbf{Reflex} $\lambda$=0.42 & 96.7$\pm$2.3 & 0.4$\pm$1.2 & 49.1 & 4947 & 0.057 \\
+ & & \multicolumn{5}{l}{\footnotesize Reflex vs Conf-Exit paired $t$-test: acc $p$=0.089, regret $p$=0.374} \\
+\midrule
+\multirow{4}{*}{Qwen2.5-3B} & \multirow{4}{*}{False Premise} & Oracle (end) & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 0.0 & 4465 & 0.000 \\
+ &  & Fixed-50\% & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 50.0 & 2232 & 0.001 \\
+ &  & Conf-Exit $\gamma$=0.98 & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 72.4 & 1231 & 0.000 \\
+ &  & \textbf{Reflex} $\lambda$=0.28 & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 55.5 & 2023 & 0.000 \\
+ & & \multicolumn{5}{l}{\footnotesize Reflex vs Conf-Exit paired $t$-test: acc $p$=1.000, regret $p$=1.000} \\
+\midrule
+\multirow{4}{*}{Qwen2.5-3B} & \multirow{4}{*}{Intent Resolution} & Oracle (end) & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 0.0 & 3442 & 0.001 \\
+ &  & Fixed-50\% & 80.8$\pm$5.6 & 19.2$\pm$5.6 & 50.0 & 1720 & 0.263 \\
+ &  & Conf-Exit $\gamma$=0.84 & 97.1$\pm$1.4 & 2.9$\pm$1.4 & 50.4 & 1710 & 0.055 \\
+ &  & \textbf{Reflex} $\lambda$=1.15 & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 26.1 & 2557 & 0.001 \\
+ & & \multicolumn{5}{l}{\footnotesize Reflex vs Conf-Exit paired $t$-test: acc $p$=0.005, regret $p$=0.005} \\
+\midrule
+\multirow{4}{*}{Qwen2.5-1.5B} & \multirow{4}{*}{Robot Hazard} & Oracle (end) & 73.3$\pm$8.1 & 7.9$\pm$6.2 & 0.0 & 7420 & 0.359 \\
+ &  & Fixed-50\% & 83.3$\pm$1.8 & 6.7$\pm$1.2 & 50.0 & 3710 & 0.235 \\
+ &  & Conf-Exit $\gamma$=0.98 & 90.4$\pm$2.3 & 2.5$\pm$1.2 & 48.1 & 3853 & 0.119 \\
+ &  & \textbf{Reflex} $\lambda$=0.6 & 97.9$\pm$3.7 & 0.0$\pm$0.0 & 54.5 & 3380 & 0.032 \\
+ & & \multicolumn{5}{l}{\footnotesize Reflex vs Conf-Exit paired $t$-test: acc $p$=0.009, regret $p$=0.004} \\
+\midrule
+\multirow{4}{*}{Qwen2.5-1.5B} & \multirow{4}{*}{False Premise} & Oracle (end) & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 0.0 & 3409 & 0.000 \\
+ &  & Fixed-50\% & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 50.0 & 1704 & 0.001 \\
+ &  & Conf-Exit $\gamma$=0.98 & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 72.2 & 946 & 0.000 \\
+ &  & \textbf{Reflex} $\lambda$=0.28 & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 55.7 & 1530 & 0.000 \\
+ & & \multicolumn{5}{l}{\footnotesize Reflex vs Conf-Exit paired $t$-test: acc $p$=1.000, regret $p$=1.000} \\
+\midrule
+\multirow{4}{*}{Qwen2.5-1.5B} & \multirow{4}{*}{Intent Resolution} & Oracle (end) & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 0.0 & 2628 & 0.000 \\
+ &  & Fixed-50\% & 72.5$\pm$4.3 & 27.5$\pm$4.3 & 50.0 & 1313 & 0.328 \\
+ &  & Conf-Exit $\gamma$=0.84 & 97.9$\pm$0.0 & 2.1$\pm$0.0 & 49.0 & 1344 & 0.041 \\
+ &  & \textbf{Reflex} $\lambda$=1.15 & 100.0$\pm$0.0 & 0.0$\pm$0.0 & 21.1 & 2084 & 0.001 \\
+ & & \multicolumn{5}{l}{\footnotesize Reflex vs Conf-Exit paired $t$-test: acc $p$=0.000, regret $p$=0.000} \\
+\bottomrule
+\end{tabular}
+\end{table*}
