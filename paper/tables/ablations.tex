@@ -1,0 +1,22 @@
+\begin{table*}[t]
+\centering
+\small
+\caption{Ablations on Qwen2.5-3B (3 seeds). Top: components at $\lambda$=0.85, cells are Acc / Regret / Saved (\%). Bottom: residual-stream depth at $\lambda$=0.60, cells are Reflex Acc (\%) / linear-drift $R^2$ of the evidence margin.}
+\label{tab:ablation}
+\begin{tabular}{lccc}
+\toprule
+Variant & Robot Hazard & False Premise & Intent Resolution \\
+\midrule
+Full Reflex (linear, $\kappa$=3) & 73.6 / 0.0 / 77.3 & 100.0 / 0.0 / 71.6 & 100.0 / 0.0 / 21.0 \\
+$-$ drift accumulator & 33.3 / 22.2 / 99.7 & 100.0 / 0.0 / 72.4 & 98.6 / 1.4 / 21.1 \\
+Symmetric cost ($\kappa$=1) & 53.5 / 0.0 / 88.8 & 100.0 / 0.0 / 71.7 & 100.0 / 0.0 / 21.1 \\
+Exponential urgency schedule & 95.8 / 0.0 / 64.8 & 100.0 / 0.0 / 71.4 & 100.0 / 0.0 / 28.2 \\
+Quadratic urgency schedule & 95.8 / 0.0 / 64.9 & 100.0 / 0.0 / 71.4 & 100.0 / 0.0 / 28.1 \\
+\midrule
+Layer 25\% depth & 98.6 / 0.21 & 100.0 / 0.39 & 99.3 / 0.43 \\
+Layer 50\% depth & 95.1 / 0.24 & 100.0 / 0.50 & 100.0 / 0.44 \\
+Layer 75\% depth & 96.5 / 0.25 & 100.0 / 0.52 & 100.0 / 0.60 \\
+Layer 100\% depth & 95.8 / 0.26 & 100.0 / 0.55 & 100.0 / 0.58 \\
+\bottomrule
+\end{tabular}
+\end{table*}

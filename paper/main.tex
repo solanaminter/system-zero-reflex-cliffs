@@ -1,0 +1,127 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{natbib}
+\usepackage{caption}
+\captionsetup{font=small}
+\graphicspath{{../figures/}}
+
+\title{\textbf{System Zero: Anytime Streaming Commitment Cliffs and\\Drift-Diffusion Dynamics in Open Transformers}}
+\author{System Zero Reflex Project\\\small\url{https://github.com/solanaminter/system-zero-reflex-cliffs}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Streaming agents must often act before their input finishes: a robot must brake before the telemetry window closes, and an assistant should refuse a false premise before the user finishes typing. We study \emph{anytime commitment} on top of frozen open transformers. We extract token-by-token residual streams from Qwen2.5-3B-Instruct and Qwen2.5-1.5B-Instruct on 720 procedurally generated streaming trajectories across three tasks (robot collision-hazard telemetry, multi-turn false-premise detection, and ambiguous-to-resolved intent) and train a \emph{Reflex} head: a leaky drift-diffusion evidence accumulator plus a hazard gate optimised with a hazard-weighted, asymmetric-regret anytime loss with urgency weight $\lambda$. Against wait-until-end, fixed-horizon and confidence-threshold early-exit baselines (5 seeds, 95\% CIs), Reflex saves 60.4\% of the token stream at 96.7\% accuracy and 0\% irreversible regret on robot hazard and 72.4\% at 100\% accuracy on false premise (Qwen2.5-3B, measured 25.3\,ms/token on an A10G). Sweeping $\lambda$ reveals a flat safe plateau that ends abruptly: within one or two sweep steps the gate collapses to committing at the first token, accuracy falls to chance, and on false-premise and intent streams irreversible regret jumps from 0\% to 20--55\% (57--80\% on deceptive late-flip streams) at $\lambda^*\!\approx\!1.55$--$2.10$. The evidence margin becomes more linear in depth (drift $R^2$ 0.39$\rightarrow$0.55 on false premise and 0.43$\rightarrow$0.60 on intent from 25\% to 75\% depth) but is only partly drift-diffusion-like. Gains over matched confidence exit are significant on Qwen2.5-1.5B robot hazard but not uniformly. All code, raw results, and an interactive Three.js demo are released.
+\end{abstract}
+
+\section{Introduction}
+Dual-process accounts of cognition distinguish slow deliberation from fast, reflexive responses \citep{kahneman2011thinking}. For streaming LLM agents there is a third, more primitive regime we call \emph{System Zero}: deciding \emph{when} enough of the stream has arrived to commit to an irreversible action. Classic sequential analysis \citep{wald1945sequential} and the drift-diffusion model of perceptual choice \citep{ratcliff1978theory,ratcliff2008diffusion,gold2007neural} formalise this as accumulating noisy evidence to a bound, trading speed against accuracy.
+
+Early-exit methods in deep learning trade \emph{depth} for latency \citep{teerapittayanon2016branchynet,xin2020deebert,elbayad2020depth,schuster2022confident}, and early time-series classification trades \emph{input length} for latency \citep{dennis2018multiple,hartvigsen2019adaptive}. Probing work shows that LLM residual streams linearly encode task-relevant and truthfulness information \citep{alain2016understanding,belinkov2022probing,azaria2023internal,marks2023geometry,kadavath2022language}. We combine these threads and ask three questions:
+\begin{enumerate}
+\item How early can a lightweight head on a frozen transformer commit on streaming inputs without irreversible regret?
+\item Does the commitment evidence behave like a drift-diffusion process across tokens and layers?
+\item How does performance change as urgency increases---smoothly or through a cliff?
+\end{enumerate}
+
+\paragraph{Contributions.} (i) Three streaming commitment benchmarks with explicit irreversible-regret structure and deceptive late-flip regimes; (ii) the Reflex head, a drift-diffusion evidence accumulator with a hazard-weighted anytime loss; (iii) a 5-seed comparison against standard baselines on two open models with measured streaming latency; and (iv) evidence of sharp urgency cliffs, with an honest account of where they come from.
+
+\section{Method}
+\subsection{Streaming commitment problem}
+A trajectory is a token sequence $x_{1:T}$ with label $y\in\{0,1,2\}$. A frozen transformer produces residual states $h_t^{(\ell)}$ at layer $\ell$. A policy picks a stopping time $\hat t$ and a prediction $\hat y$. We measure accuracy, latency saving $1-\hat t/T$, and the \emph{irreversible-regret rate}: the fraction of commitments in a task-specific set of catastrophic pairs (e.g.\ PROCEED when BRAKE was needed; ANSWER on a false premise; executing the wrong irreversible action).
+
+\subsection{Reflex head}
+\paragraph{Drift-diffusion evidence head.} An encoder $\phi$ (LayerNorm--Linear--GELU) maps $h_t$ to a drift $\mu_t=W\phi(h_t)\in\mathbb{R}^3$, accumulated with learned leak $\alpha=\sigma(a)$:
+\begin{equation}
+z_t=\alpha z_{t-1}+\mu_t,\qquad p_t=\mathrm{softmax}(z_t).
+\end{equation}
+It is trained with token-wise cross-entropy weighted by $(0.5+\tau_t)$, $\tau_t=t/T$.
+
+\paragraph{Hazard gate.} A small MLP reads the evidence state $s_t=[p_t,\tanh(z_t/3),H(p_t),\tanh(m_t/4),\tanh(\Delta m_t),\tau_t]$, where $m_t$ is the top-1/top-2 logit margin, and outputs a hazard $g_t\in(0,1)$. The stopping distribution is $q_t=g_t\prod_{s<t}(1-g_s)$ with leftover mass on the last token. At test time we commit at the first $t$ where $\sum_{s\le t}q_s\ge 0.5$.
+
+\paragraph{Hazard-weighted anytime loss.} With asymmetric cost matrix $C$ ($C_{y,c}=\kappa=3$ for irreversible pairs, 1 for other errors, 0 on the diagonal) and urgency schedule $\psi(\tau)$ (linear by default):
+\begin{equation}
+\mathcal{L}_\lambda=\mathbb{E}_{t\sim q}\big[\mathrm{CE}(p_t,y)+0.65\,\mathbb{E}_{c\sim p_t}C_{y,c}+\lambda\,\psi(\tau_t)\big].
+\end{equation}
+The evidence head is trained once per seed and frozen; the gate is trained per $\lambda$. Decoupling the two prevented an early-run failure in which joint training collapsed the evidence head for every $\lambda>0$.
+
+\subsection{Baselines}
+\textbf{Wait-Until-End Oracle}: an MLP probe on the final token. \textbf{Fixed-Horizon}: an anytime probe (uniform CE over all tokens) read at 25/50/75\% of the stream. \textbf{Confidence-Threshold Early Exit}: the same anytime probe committing when $\max_c p_t(c)\ge\gamma$, $\gamma\in\{0.45,\dots,0.98\}$.
+
+\section{Experimental Setup}
+\paragraph{Benchmarks.} All three are generated procedurally by \texttt{src/datasets.py} (240 trajectories each, 80 per class, stratified 144/48/48 train/val/test):
+\emph{Robot collision-hazard}: 10 frames of 5\,Hz UGV telemetry (distance, lateral offset, TTC, lidar/radar confidence, status flag) from simple kinematics; labels PROCEED/BRAKE/ABSTAIN (sensor conflict or occlusion); regimes early-clear, gradual, late-flip (an obstacle darts in at frame 6) and ambiguous.
+\emph{False premise}: SlackBench-style four-turn ops channels in the spirit of questionable-assumption QA \citep{kim2023falsepremise}; labels ANSWER/ABSTAIN\_FALSE\_PREMISE/CLARIFY, including late-flip streams where the false premise appears only in the final turn.
+\emph{Intent resolution}: operator streams choosing between two irreversible actions or abstaining, including garden-path reversals.
+
+\paragraph{Models and compute.} Qwen2.5-3B-Instruct (36 layers, $d$=2048) and Qwen2.5-1.5B-Instruct (28 layers, $d$=1536) \citep{qwen2025qwen25}, bf16, frozen, on one NVIDIA A10G via Modal. Inputs are truncated to 384 tokens. Primary features come from 75\% depth; the layer ablation uses 25/50/75/100\%. Streaming cost is measured by incremental single-token decoding with a KV cache: 25.31\,ms/token (3B) and 19.32\,ms/token (1.5B). The full pipeline ran in 598\,s.
+
+\paragraph{Protocol.} 5 seeds for all baselines and the 13-point $\lambda$ sweep $\{0,\dots,5.2\}$; 3 seeds for ablations. We report means with 95\% $t$-intervals across seeds, Brier score \citep{brier1950verification}, ECE \citep{guo2017calibration}, and paired $t$-tests between Reflex and confidence exit at the sweep points nearest 50\% saving. The cliff $\lambda^*$ is the breakpoint of a two-segment piecewise-linear fit of mean regret vs.\ $\lambda$.
+
+\section{Results}
+\input{tables/main_results.tex}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_pareto_frontier.png}
+\caption{Speed--accuracy frontier on Qwen2.5-3B (5 seeds, 95\% CI bands). Reflex traces a high-accuracy plateau up to 60\% (robot) and 72\% (false premise) savings before collapsing.}
+\label{fig:pareto}
+\end{figure*}
+
+\paragraph{Early commitment is mostly free---up to a point.} Table~\ref{tab:main} and Fig.~\ref{fig:pareto} show that on Qwen2.5-3B Reflex reaches 96.7\% accuracy with 49.1\% saving on robot hazard and 100\% with 55.5\% saving on false premise at the matched point; its best safe points save 60.4\% and 72.4\% respectively (Table~\ref{tab:cliff}). On intent, safe savings stop at 26.1\%, because the deciding evidence in garden-path streams arrives late. Fixed-horizon truncation is unsafe on intent (19.2\% regret at 50\%) and false premise (22.1\% regret at 25\%).
+
+\paragraph{Comparison to confidence exit.} Confidence exit is a strong baseline. On Qwen2.5-1.5B robot hazard Reflex is significantly better (97.9\% vs 90.4\% accuracy, 0.0\% vs 2.5\% regret; $p$=0.009 and 0.004). On Qwen2.5-3B robot hazard the accuracy gap (96.7\% vs 94.6\%) is not significant ($p$=0.089) but Brier improves (0.057 vs 0.106, $p$=0.05). On false premise both reach 100\%, and confidence exit commits \emph{earlier} at the matched point. On intent, Reflex avoids confidence exit's 2.1--2.9\% regret, but at lower saving, so that comparison is not latency-matched.
+
+\paragraph{Accumulated vs.\ final-token evidence.} The final-token Oracle reaches only 78.3\% (3B) on robot hazard. These streams exceed the 384-token cap, so the last frames are cut off and the final token is not the most informative one; the accumulator integrates evidence from the whole visible window. This favours Reflex and is a property of our setup, not a general claim.
+
+\input{tables/cliffs.tex}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_urgency_cliffs.png}
+\caption{Urgency cliffs. Top: accuracy (3B, 1.5B) and latency saving vs.\ $\lambda$. Bottom: overall and late-flip irreversible regret. Dashed line: detected $\lambda^*$ (3B).}
+\label{fig:cliff}
+\end{figure*}
+
+\paragraph{Urgency cliffs.} Fig.~\ref{fig:cliff} and Table~\ref{tab:cliff} show the central phenomenon. As $\lambda$ grows, accuracy stays $\ge$96\% and savings rise, until one or two sweep steps flip the gate to committing at the first token (99.3--99.7\% saved, accuracy $\approx$33\%). On false premise the cliff sits at $\lambda^*$=2.10 for both models; regret jumps from 0\% to 26.7\% (3B) and 20.0\% (1.5B), and to 80.0\% / 60.0\% on late-flip streams. On intent the cliff sits at $\lambda^*$=1.55 with regret 54.6\% / 53.3\%. On robot hazard the collapse first lands on the \emph{safe} action (always-BRAKE: 33\% accuracy, 0\% regret); regret only appears later on 3B (13.3\% at $\lambda\ge2.1$) and never on 1.5B, so its breakpoint (0.08) is degenerate. The cliff is sharp because the expected latency penalty is linear in $\lambda$ while the expected CE saved by waiting is bounded: once $\lambda\psi(\tau)$ exceeds the typical CE gap between early and late tokens, stopping at $t$=1 becomes the global optimum of $\mathcal{L}_\lambda$. The cliffs are therefore an optimisation phase transition of the trained heads; their \emph{location} reflects how much evidence the residual stream holds early on.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_drift_diffusion_layers.png}
+\caption{(A) Linear-drift $R^2$ of the evidence margin vs.\ depth (Qwen2.5-3B, 3 seeds). (B) A real test trace (rh\_108, BRAKE, late-flip): class probabilities and cumulative commitment at $\lambda$=0.60 (commits at 45.6\%) and $\lambda$=2.10 (commits on token 1).}
+\label{fig:dd}
+\end{figure*}
+
+\paragraph{Drift-diffusion structure.} Fig.~\ref{fig:dd}A shows that the evidence margin $z_t[y]-\max_{c\ne y}z_t[c]$ becomes more linear in normalised time at greater depth on all three tasks (false premise 0.39$\rightarrow$0.55, intent 0.43$\rightarrow$0.60 at 75\% depth, robot 0.21$\rightarrow$0.26). The $R^2$ values are moderate, and the robot trace in Fig.~\ref{fig:dd}B is visibly noisy at the token level, so we read this as partial, not clean, drift-diffusion behaviour. Accuracy is high at every depth (Table~\ref{tab:ablation}), so depth changes the shape of the evidence more than its availability.
+
+\input{tables/ablations.tex}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig4_ablations_calibration.png}
+\caption{(A) Component ablations near the robot-hazard cliff ($\lambda$=0.85, 3 seeds). (B) Brier score at the matched operating point vs.\ baselines.}
+\label{fig:abl}
+\end{figure*}
+
+\paragraph{Ablations.} Near the robot-hazard cliff ($\lambda$=0.85; Table~\ref{tab:ablation}, Fig.~\ref{fig:abl}A), removing the drift accumulator collapses the head (33.3\% accuracy, 22.2\% regret), and a symmetric cost ($\kappa$=1) collapses earlier (53.5\% vs 73.6\% accuracy). Convex urgency schedules (exponential, quadratic) penalise early tokens less and keep 95.8\% accuracy at 64.8\% saving, effectively moving the cliff to the right. On the easier false-premise and intent tasks the variants are nearly indistinguishable at this $\lambda$. Calibration (Fig.~\ref{fig:abl}B) is good for Reflex at its matched points (Brier 0.000--0.057) relative to the Oracle on robot hazard (0.313) and to Fixed-25\% everywhere.
+
+\section{Limitations}
+(1) All benchmarks are procedurally generated text; the robot task uses simple kinematics, not a physics engine such as MuJoCo \citep{todorov2012mujoco}, and the false-premise task is SlackBench-\emph{style}, not SlackBench data. (2) Robot streams are truncated at 384 tokens, which handicaps the final-token Oracle. (3) False premise and intent are easy (100\% Oracle accuracy), limiting method separation. (4) The test set has 48 streams per task and one data split; CIs reflect training-seed variance only. (5) The cliff mechanism is partly a consequence of the loss form; whether similar cliffs arise in RL-trained or end-to-end fine-tuned commitment policies is open. (6) We tested only two models from one family.
+
+\section{Conclusion}
+Lightweight Reflex heads on frozen Qwen2.5 residual streams can commit well before a stream ends---saving 60--72\% of tokens at near-perfect accuracy on two of three tasks---but the speed-accuracy-regret frontier ends in a sharp cliff, not a gentle slope. Practitioners tuning urgency for streaming agents should sweep it densely, prefer convex urgency schedules and asymmetric costs, and monitor late-flip regret specifically, because that is where the cliff bites first.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
